@@ -1,0 +1,58 @@
+{% comment %}
+  Aap apna custom WhatsApp URL yahan 'custom_whatsapp_url' me dal sakte hain.
+  Agar ye blank rahega, toh ye automatically Theme Settings (Social Media -> WhatsApp URL) wala link use karega.
+{% endcomment %}
+{% assign custom_whatsapp_url = "https://wa.me/917778877053" %}
+{% assign final_whatsapp_url = custom_whatsapp_url | default: settings.social_whatsapp %}
+
+{% if final_whatsapp_url != blank %}
+  <a href="{{ final_whatsapp_url }}" target="_blank" rel="noopener noreferrer" class="whatsapp-floating-btn" aria-label="Chat on WhatsApp">
+    <svg viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg" fill="currentColor">
+      <path d="M16 0C7.164 0 0 7.163 0 16c0 2.871.761 5.568 2.08 7.933L.265 31.737l8.033-2.07A15.908 15.908 0 0016 32c8.837 0 16-7.163 16-16S24.837 0 16 0zm0 29.35c-2.33 0-4.524-.606-6.44-1.649l-.462-.25-4.838 1.246 1.272-4.814-.27-.478A13.265 13.265 0 012.65 16c0-7.368 5.981-13.35 13.35-13.35S29.35 8.632 29.35 16 23.368 29.35 16 29.35zm7.391-9.98c-.407-.205-2.4-1.185-2.77-1.32-.37-.137-.643-.205-.913.205-.272.41-1.045 1.32-1.282 1.593-.238.273-.476.307-.883.103-2.18-.946-3.791-2.091-5.267-4.636-.237-.41-.027-.63.176-.834.184-.183.408-.475.61-.716.205-.238.273-.41.408-.682.135-.274.068-.512-.034-.716-.102-.205-.913-2.203-1.25-3.018-.33-.794-.666-.685-.913-.697-.238-.01-.51-.013-.782-.013-.272 0-.712.102-1.085.512C8.6 10.155 7.41 11.28 7.41 13.568c0 2.288 1.596 4.5 1.815 4.793.22.293 3.268 4.99 7.915 6.995 1.106.478 2.072.784 2.89.989 1.11.278 2.122.238 2.923.144.89-.103 2.4-.98 2.74-1.927.34-.947.34-1.758.238-1.928-.102-.17-.373-.272-.78-.477z"/>
+    </svg>
+  </a>
+
+  <style>
+    .whatsapp-floating-btn {
+      position: fixed;
+      bottom: 25px;
+      right: 25px;
+      width: 55px;
+      height: 55px;
+      background-color: #25D366; /* WhatsApp Green */
+      color: #ffffff;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 15px rgba(0, 0, 0, 0.15);
+      z-index: 9990;
+      transition: all 0.3s ease;
+      text-decoration: none;
+    }
+    
+    .whatsapp-floating-btn:hover {
+      transform: scale(1.1);
+      box-shadow: 0 6px 20px rgba(37, 211, 102, 0.3);
+      color: #ffffff;
+    }
+    
+    .whatsapp-floating-btn svg {
+      width: 32px;
+      height: 32px;
+    }
+
+    @media (max-width: 768px) {
+      .whatsapp-floating-btn {
+        bottom: 20px;
+        right: 20px;
+        width: 50px;
+        height: 50px;
+      }
+      .whatsapp-floating-btn svg {
+        width: 30px;
+        height: 30px;
+      }
+    }
+  </style>
+{% endif %}

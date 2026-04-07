@@ -1,0 +1,152 @@
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/12.11.0/firebase-app.js";
+  import { getFirestore, collection, query, where, getDocs, addDoc, serverTimestamp, orderBy, limit, documentId } from "https://www.gstatic.com/firebasejs/12.11.0/firebase-firestore.js";
+
+  // IMPORTANT: Replace these with your own Firebase project credentials!
+  const firebaseConfig = {
+    apiKey: "YOUR_API_KEY",
+    authDomain: "your-project.firebaseapp.com",
+    projectId: "your-project-id",
+    storageBucket: "your-project.firebasestorage.app",
+    messagingSenderId: "123456789",
+    appId: "1:123456789:web:abcdef123456",
+    measurementId: "G-XXXXXXXX"
+  };
+
+  try {
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+    const reviewsCol = collection(db, "reviews");
+
+    window.JAMFirebase = {
+      db,
+      reviewsCol,
+      query,
+      where,
+      getDocs,
+      addDoc,
+      serverTimestamp,
+      orderBy,
+      limit,
+      documentId
+    };
+
+    // Helper: render stars HTML
+    window.jamRenderStars = function(rating) {
+      const fullStar = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>';
+      const emptyStar = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>';
+      let html = '';
+      for(let i=1; i<=5; i++) {
+        html += i <= Math.round(rating) ? fullStar : emptyStar;
+      }
+      return html;
+    };
+
+    // Global utility to fetch chunked grid ratings for collection pages
+    window.jamFetchGridRatings = async function() {
+      const containers = Array.from(document.querySelectorAll('.jam-grid-rating[data-product-id]'));
+      if(!containers.length) return;
+
+      const ids = [...new Set(containers.map(c => c.dataset.productId))];
+      const chunkIdArrays = [];
+      const idsCopy = [...ids];
+      while(idsCopy.length > 0) {
+        chunkIdArrays.push(idsCopy.splice(0, 30));
+      }
+
+      try {
+        const avgMap = {};
+        for(const chunk of chunkIdArrays) {
+          const q = query(reviewsCol, where('productId', 'in', chunk.map(String)));
+          const snap = await getDocs(q);
+          snap.forEach(doc => {
+            const data = doc.data();
+            if(!avgMap[data.productId]) { avgMap[data.productId] = {total: 0, count: 0}; }
+            avgMap[data.productId].total += data.rating;
+            avgMap[data.productId].count += 1;
+          });
+        }
+
+        containers.forEach(el => {
+          const pId = el.dataset.productId;
+          if(avgMap[pId] && avgMap[pId].count > 0) {
+            const avg = (avgMap[pId].total / avgMap[pId].count).toFixed(1);
+            const count = avgMap[pId].count;
+            el.innerHTML = `
+              <span style="display:inline-flex;align-items:center;gap:3px;font-size:13px;font-weight:600;color:#222">
+                ${avg}
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="#222" style="position:relative;top:0px"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                <span style="color:#595959;font-weight:normal">(${count})</span>
+              </span>
+            `;
+          } else {
+            el.innerHTML = `
+              <span style="display:inline-flex;align-items:center;gap:3px;font-size:13px;color:#888">
+                No reviews
+              </span>
+            `;
+          }
+        });
+
+        // Also update header brand rating
+        updateHeaderRating(avgMap);
+
+      } catch(err) {
+        console.error("Firebase bulk query failed:", err);
+      }
+    };
+
+    // Fetch ALL reviews for total store average (for header badge)
+    async function updateHeaderRating(existingMap) {
+      const headerEl = document.getElementById('jam-header-store-rating');
+      if(!headerEl) return;
+
+      let totalRating = 0;
+      let totalCount = 0;
+
+      // If we already have data from grid, use it
+      if(existingMap && Object.keys(existingMap).length > 0) {
+        for(const pid in existingMap) {
+          totalRating += existingMap[pid].total;
+          totalCount += existingMap[pid].count;
+        }
+      } else {
+        // Fallback: query all reviews (limited snapshot)
+        try {
+          const q = query(reviewsCol, limit(200));
+          const snap = await getDocs(q);
+          snap.forEach(doc => {
+            const data = doc.data();
+            totalRating += data.rating;
+            totalCount++;
+          });
+        } catch(e) {
+          console.error("Header rating fetch failed:", e);
+        }
+      }
+
+      if(totalCount > 0) {
+        const avg = (totalRating / totalCount).toFixed(1);
+        headerEl.innerHTML = `
+          <span style="display:inline-flex;align-items:center;gap:3px;font-size:12px;cursor:default" title="Store average: ${avg} stars from ${totalCount} reviews">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="#F5A623"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+            <span style="font-weight:600;color:#222">${avg}</span>
+            <span style="color:#595959">(${totalCount})</span>
+          </span>
+        `;
+      }
+    }
+
+    // Dispatch ready and auto-run
+    window.dispatchEvent(new Event('jam-firebase-ready'));
+    setTimeout(function() {
+      window.jamFetchGridRatings();
+      // Also try header-only rating if no grid items
+      const headerEl = document.getElementById('jam-header-store-rating');
+      if(headerEl) updateHeaderRating(null);
+    }, 800);
+
+  } catch (error) {
+    console.error("Firebase init error:", error);
+  }
+</script>

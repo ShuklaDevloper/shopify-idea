@@ -1,0 +1,318 @@
+{% assign is_verified = false %}
+{% assign has_purchased = false %}
+
+{% if customer %}
+  {% for order in customer.orders %}
+    {% for line_item in order.line_items %}
+      {% if line_item.product_id == product.id %}
+        {% assign has_purchased = true %}
+        {% if order.fulfillment_status == 'fulfilled' or order.fulfillment_status == 'successful' %}
+          {% assign is_verified = true %}
+        {% endif %}
+      {% endif %}
+    {% endfor %}
+  {% endfor %}
+{% endif %}
+
+<style>
+  .jam-reviews-section {
+    margin-top: 40px;
+    padding-top: 40px;
+    border-top: 1px solid rgba(44, 24, 16, 0.1);
+    font-family: var(--font-body);
+    color: #2C1810;
+  }
+  .jam-reviews-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 24px;
+    flex-wrap: wrap;
+    gap: 16px;
+  }
+  .jam-reviews-title {
+    font-family: var(--font-heading);
+    font-size: 24px;
+    font-weight: bold;
+    color: #E8660A;
+    margin: 0;
+  }
+  .jam-stars {
+    color: #F5A623;
+    display: inline-flex;
+    gap: 2px;
+  }
+  .jam-stars svg {
+    width: 16px;
+    height: 16px;
+  }
+  .jam-review-card {
+    background: #FAF7F2;
+    border-radius: var(--radius-card, 12px);
+    padding: 24px;
+    margin-bottom: 16px;
+  }
+  .jam-review-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 12px;
+  }
+  .jam-reviewer-name {
+    font-weight: 600;
+    font-size: 16px;
+  }
+  .jam-review-date {
+    font-size: 13px;
+    opacity: 0.6;
+  }
+  .jam-verified-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: #108043;
+    font-size: 13px;
+    font-weight: 600;
+    margin-top: 4px;
+  }
+  .jam-review-text {
+    line-height: 1.6;
+    margin: 0;
+  }
+  .jam-reviews-layout--two-col {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 32px;
+    max-width: 1000px;
+    margin: 0 auto;
+    width: 100%;
+  }
+  @media(min-width: 768px) {
+    .jam-reviews-layout--two-col {
+      grid-template-columns: 350px 1fr;
+    }
+  }
+  .jam-form-group { margin-bottom: 16px; }
+  .jam-form-group label { display: block; font-weight: 600; margin-bottom: 6px; }
+  .jam-form-group input, .jam-form-group textarea {
+    width: 100%; padding: 10px; border: 1px solid var(--color-border); border-radius: 6px; box-sizing: border-box; font-family: inherit;
+  }
+  .jam-btn {
+    background: #E8660A; color: #fff; border: none; padding: 12px 24px; border-radius: 6px; font-weight: bold; cursor: pointer; display: inline-block;
+  }
+  .jam-btn:hover { background: #d05a08; }
+</style>
+
+<div class="jam-reviews-section" id="reviews" style="display: none;">
+  <div class="jam-reviews-layout {% if is_verified %}jam-reviews-layout--two-col{% endif %}" style="{% unless is_verified %}max-width: 800px; margin: 0 auto; width: 100%;{% endunless %}">
+    
+    {% if is_verified %}
+    <!-- LEFT: Write Form -->
+    <div class="jam-write-review-container">
+      <h3 class="jam-reviews-title" style="font-size:20px;margin-bottom:16px;">Write a Review</h3>
+      <div id="jam-write-form-wrapper">
+        <form id="jam-review-form">
+          <div class="jam-form-group">
+            <label>Rating</label>
+            <div id="jam-rating-input" style="font-size:24px;color:#ccc;cursor:pointer;display:flex;gap:4px;">
+              <span data-val="1" style="color:#F5A623">★</span>
+              <span data-val="2" style="color:#F5A623">★</span>
+              <span data-val="3" style="color:#F5A623">★</span>
+              <span data-val="4" style="color:#F5A623">★</span>
+              <span data-val="5" style="color:#F5A623">★</span>
+            </div>
+            <input type="hidden" id="jam-rating-val" value="5" required>
+          </div>
+          <div class="jam-form-group">
+            <label>Your Review</label>
+            <textarea id="jam-review-text" rows="4" required></textarea>
+          </div>
+          <button type="submit" class="jam-btn">Submit Review</button>
+          <div id="jam-form-error" style="color:red;font-weight:bold;margin-top:12px;display:none;"></div>
+          <div id="jam-form-success" style="color:green;font-weight:bold;margin-top:12px;display:none;"></div>
+        </form>
+      </div>
+    </div>
+    {% endif %}
+    
+    <!-- RIGHT: Reviews List -->
+    <div class="jam-reviews-list-container">
+      <div class="jam-reviews-header">
+        <h2 class="jam-reviews-title">Customer Reviews</h2>
+      </div>
+      
+      <div id="jam-reviews-list">
+        <div style="opacity:0.6">Loading reviews...</div>
+      </div>
+    </div>
+    
+  </div>
+</div>
+
+<script>
+  const LIQUID_PROPS = {
+    productId: {{ product.id | json }},
+    productTitle: {{ product.title | json }},
+    customerName: {{ customer.name | json }},
+    customerId: {{ customer.id | json }},
+    isVerified: {{ is_verified | json }}
+  };
+
+  function initJamReviews() {
+    if(!window.JAMFirebase) return;
+    const fb = window.JAMFirebase;
+
+    const reviewsList = document.getElementById('jam-reviews-list');
+    const reviewsEl = document.getElementById('reviews');
+
+    // 1. Fetch Reviews — simple query without orderBy to avoid needing composite index
+    async function loadReviews() {
+      try {
+        const q = fb.query(
+          fb.reviewsCol, 
+          fb.where("productId", "==", String(LIQUID_PROPS.productId)),
+          fb.limit(20)
+        );
+        const snapshot = await fb.getDocs(q);
+        
+        if (snapshot.empty) {
+          reviewsList.innerHTML = '<div style="opacity:0.6;font-size:15px;padding:24px 0">No reviews yet for this product.</div>';
+          document.querySelectorAll('.jam-stars-container[data-product-id="'+LIQUID_PROPS.productId+'"]').forEach(el => {
+            el.innerHTML = `
+            <div style="display:flex;align-items:center;gap:6px;cursor:pointer" onclick="const r = document.getElementById('reviews'); r.style.display='block'; r.scrollIntoView({behavior:'smooth'})">
+              <div class="jam-stars" style="color:#F5A623;display:inline-flex;gap:2px">${window.jamRenderStars ? window.jamRenderStars(0) : ''}</div>
+              <span style="font-weight:600;color:#E8660A">0.0</span>
+              <span style="color:#007185;font-size:13px">(0 reviews)</span>
+            </div>
+            `;
+          });
+          return;
+        }
+
+        let html = '';
+        let totalRating = 0;
+        let count = 0;
+
+        snapshot.forEach(doc => {
+          const data = doc.data();
+          totalRating += data.rating;
+          count++;
+          
+          let dateStr = "Recently";
+          if(data.createdAt) {
+             const d = data.createdAt.toDate();
+             dateStr = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+          }
+
+          html += `
+            <div class="jam-review-card">
+              <div class="jam-review-card-header">
+                <div>
+                  <div class="jam-reviewer-name">${data.customerName || 'Anonymous'}</div>
+                  ${data.verified ? '<div class="jam-verified-badge"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"></polyline></svg> Verified Purchase</div>' : ''}
+                </div>
+                <div style="text-align:right">
+                  <div class="jam-stars">${window.jamRenderStars(data.rating)}</div>
+                  <div class="jam-review-date">${dateStr}</div>
+                </div>
+              </div>
+              <p class="jam-review-text">${data.reviewText || ''}</p>
+            </div>
+          `;
+        });
+
+        reviewsList.innerHTML = html;
+
+        // Update Average Rating visually on the page (below title)
+        const avg = (totalRating / count).toFixed(1);
+        document.querySelectorAll('.jam-stars-container[data-product-id="'+LIQUID_PROPS.productId+'"]').forEach(el => {
+          el.innerHTML = `
+            <div style="display:flex;align-items:center;gap:6px;cursor:pointer" onclick="const r = document.getElementById('reviews'); r.style.display='block'; r.scrollIntoView({behavior:'smooth'})">
+              <div class="jam-stars">${window.jamRenderStars(avg)}</div>
+              <span style="font-weight:600;color:#E8660A">${avg}</span>
+              <span style="color:#007185;font-size:13px">(${count} reviews)</span>
+            </div>
+          `;
+        });
+
+      } catch(err) {
+        console.error("Failed to load reviews", err);
+        reviewsList.innerHTML = '<div style="color:red">Error loading reviews.</div>';
+      }
+    }
+
+    loadReviews();
+
+    // Form Logic
+    const reviewForm = document.getElementById('jam-review-form');
+    if (reviewForm) {
+      const stars = document.querySelectorAll('#jam-rating-input span');
+      const ratingInput = document.getElementById('jam-rating-val');
+      
+      stars.forEach(star => {
+        star.addEventListener('click', (e) => {
+          const val = e.target.getAttribute('data-val');
+          ratingInput.value = val;
+          stars.forEach(s => {
+            s.style.color = (parseInt(s.getAttribute('data-val')) <= val) ? '#F5A623' : '#ccc';
+          });
+        });
+      });
+
+      reviewForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const errDiv = document.getElementById('jam-form-error');
+        const sucDiv = document.getElementById('jam-form-success');
+        errDiv.style.display = 'none';
+        sucDiv.style.display = 'none';
+
+        if(!ratingInput.value) {
+          errDiv.innerText = "Please select a star rating.";
+          errDiv.style.display = 'block';
+          return;
+        }
+
+        const btn = reviewForm.querySelector('button');
+        btn.disabled = true;
+        btn.innerText = "Submitting...";
+
+        try {
+          await fb.addDoc(fb.reviewsCol, {
+            productId: String(LIQUID_PROPS.productId),
+            productTitle: LIQUID_PROPS.productTitle,
+            customerId: String(LIQUID_PROPS.customerId),
+            customerName: LIQUID_PROPS.customerName,
+            rating: parseInt(ratingInput.value),
+            reviewText: document.getElementById('jam-review-text').value,
+            verified: true,
+            createdAt: fb.serverTimestamp()
+          });
+
+          sucDiv.innerText = "Review submitted successfully! Thank you.";
+          sucDiv.style.display = 'block';
+          reviewForm.reset();
+          stars.forEach(s => s.style.color = '#ccc');
+          ratingInput.value = '';
+          btn.disabled = false;
+          btn.innerText = "Submit Review";
+          
+          loadReviews();
+
+        } catch(err) {
+          console.error("Submit error:", err);
+          alert("Could not submit review: " + err.message);
+          errDiv.innerText = "Error: " + err.message;
+          errDiv.style.display = 'block';
+          btn.disabled = false;
+          btn.innerText = "Submit Review";
+        }
+      });
+    }
+  }
+
+  if(window.JAMFirebase) {
+    initJamReviews();
+  } else {
+    window.addEventListener('jam-firebase-ready', initJamReviews);
+  }
+</script>
