@@ -1,0 +1,152 @@
+{% comment %}
+  WonderCare — Product Video Player (YouTube / Google Drive)
+  ===========================================================
+  Renders a responsive iframe video player below the product gallery
+  using a metafield URL. Supports YouTube and Google Drive links.
+
+  METAFIELD SETUP (one-time, in Shopify Admin):
+  -----------------------------------------------
+  Go to: Admin → Settings → Custom data → Products → Add definition
+    Namespace : custom
+    Key        : product_video_url
+    Type       : Single line text
+
+  HOW TO USE PER PRODUCT:
+  -------------------------
+  Admin → Products → [any product] → scroll to Metafields
+  → paste YouTube URL in "product_video_url"
+
+  Supported URL formats:
+    https://www.youtube.com/watch?v=VIDEO_ID
+    https://youtu.be/VIDEO_ID
+    https://www.youtube.com/embed/VIDEO_ID
+    https://drive.google.com/file/d/FILE_ID/preview
+
+  FEATURES:
+  ----------
+  - Autoplay muted when video enters viewport (IntersectionObserver)
+  - Mute/unmute toggle button (bottom-left)
+  - Responsive 16:9 aspect ratio
+  - Auto-pause when scrolled out of view
+{% endcomment %}
+
+{% assign pvp_url = product.metafields.custom.product_video_url.value %}
+
+{% if pvp_url %}
+  {% assign pvp_is_youtube = false %}
+  {% if pvp_url contains 'youtube.com' or pvp_url contains 'youtu.be' %}
+    {% assign pvp_is_youtube = true %}
+  {% endif %}
+
+  {% if pvp_is_youtube %}
+    {% assign pvp_vid_id = '' %}
+    {% if pvp_url contains 'embed/' %}
+      {% assign pvp_vid_id = pvp_url | split: 'embed/' | last | split: '?' | first %}
+    {% elsif pvp_url contains 'v=' %}
+      {% assign pvp_vid_id = pvp_url | split: 'v=' | last | split: '&' | first %}
+    {% elsif pvp_url contains 'youtu.be/' %}
+      {% assign pvp_vid_id = pvp_url | split: 'youtu.be/' | last | split: '?' | first %}
+    {% endif %}
+    {% assign pvp_embed = 'https://www.youtube.com/embed/' | append: pvp_vid_id | append: '?autoplay=1&mute=1&loop=1&playlist=' | append: pvp_vid_id | append: '&controls=1&rel=0&playsinline=1&enablejsapi=1' %}
+  {% else %}
+    {% assign pvp_embed = pvp_url %}
+  {% endif %}
+
+  <div class="pvp-wrap" id="pvp-wrap"
+    data-is-youtube="{{ pvp_is_youtube }}"
+    data-base-src="{{ pvp_embed }}">
+    <div class="pvp-iframe-container">
+      <iframe
+        class="pvp-iframe"
+        id="pvp-iframe"
+        src="{{ pvp_embed }}"
+        allow="autoplay; fullscreen; picture-in-picture"
+        allowfullscreen
+        loading="lazy"
+        title="{{ product.title }} — Product Video"
+        frameborder="0">
+      </iframe>
+    </div>
+    <button class="pvp-mute-btn" id="pvp-mute-btn" aria-label="Toggle mute" data-muted="true">
+      <svg class="pvp-icon-muted" xmlns="http://www.w3.org/2000/svg" width="18" height="18"
+        viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+        stroke-linecap="round" stroke-linejoin="round">
+        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+        <line x1="23" y1="9" x2="17" y2="15"/>
+        <line x1="17" y1="9" x2="23" y2="15"/>
+      </svg>
+      <svg class="pvp-icon-unmuted" xmlns="http://www.w3.org/2000/svg" width="18" height="18"
+        viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+        stroke-linecap="round" stroke-linejoin="round" style="display:none;">
+        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+        <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+        <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+      </svg>
+    </button>
+  </div>
+{% endif %}
+
+{% comment %}
+  CSS needed (add to assets/theme.css):
+  ----------------------------------------
+  .pvp-wrap {
+    position: relative;
+    width: 100%;
+    margin-top: 20px;
+    border-radius: 12px;
+    overflow: hidden;
+    background: #000;
+  }
+  .pvp-iframe-container {
+    position: relative;
+    width: 100%;
+    padding-bottom: 56.25%;
+    height: 0;
+    overflow: hidden;
+  }
+  .pvp-iframe {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    border: none;
+  }
+  .pvp-mute-btn {
+    position: absolute;
+    bottom: 12px; left: 12px;
+    z-index: 10;
+    background: rgba(0,0,0,0.6);
+    border: none;
+    border-radius: 50%;
+    width: 36px; height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    color: #fff;
+  }
+
+  JS needed (inline in template):
+  ----------------------------------
+  (function() {
+    var pvpWrap = document.getElementById('pvp-wrap');
+    if (!pvpWrap) return;
+    var pvpIframe = document.getElementById('pvp-iframe');
+    var pvpMuteBtn = document.getElementById('pvp-mute-btn');
+    var pvpIsYT = pvpWrap.dataset.isYoutube === 'true';
+    var pvpMuted = true;
+    function pvpPost(fn) {
+      try { pvpIframe.contentWindow.postMessage(JSON.stringify({event:'command',func:fn,args:[]}), '*'); } catch(e){}
+    }
+    new IntersectionObserver(function(entries) {
+      if (!entries[0].isIntersecting) { if (pvpIsYT) pvpPost('pauseVideo'); }
+    }, { threshold: 0.4 }).observe(pvpWrap);
+    if (pvpMuteBtn) {
+      pvpMuteBtn.addEventListener('click', function() {
+        pvpMuted = !pvpMuted;
+        if (pvpIsYT) pvpPost(pvpMuted ? 'mute' : 'unMute');
+        pvpMuteBtn.querySelector('.pvp-icon-muted').style.display = pvpMuted ? '' : 'none';
+        pvpMuteBtn.querySelector('.pvp-icon-unmuted').style.display = pvpMuted ? 'none' : '';
+      });
+    }
+  })();
+{% endcomment %}

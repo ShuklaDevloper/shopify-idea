@@ -1,0 +1,113 @@
+{% comment %}
+  WonderCare — A+ Content Banner Cards
+  ======================================
+  Renders Amazon A+ style product highlight banners on the product page.
+  Each image becomes a separate card with optional title and subtitle.
+  Per-product — every product can have its own unique set of images.
+
+  HOW TO USE:
+  -----------
+  1. Go to: Admin → Products → [any product] → Media section
+  2. Upload your A+ banner images
+  3. In the Alt text field of each A+ image, use this format:
+
+     aplus                                    → image only, no text
+     aplus|Your Title Here                    → image + title below
+     aplus|Your Title|Your subtitle here      → image + title + subtitle
+
+  Examples:
+     aplus|Train Without Holding Back|Advanced support built to protect
+     aplus|Premium Memory Foam|Supports up to 120kg
+
+  FEATURES:
+  ----------
+  - Per-product: each product has its own A+ images
+  - Up to any number of banner images
+  - Optional title and subtitle per image (editable via alt text)
+  - Lazy loaded images
+  - Responsive: full width on mobile, max 1200px centered on desktop
+  - Seamless card layout with gap between cards (not one continuous strip)
+  - Section hidden entirely if no aplus images exist on the product
+{% endcomment %}
+
+{% assign aplus_media_found = false %}
+{% for media in product.media %}
+  {% if media.alt contains 'aplus' %}
+    {% assign aplus_media_found = true %}
+  {% endif %}
+{% endfor %}
+
+{% if aplus_media_found %}
+  <section class="aplus-cards-section">
+    {% for media in product.media %}
+      {% if media.alt contains 'aplus' %}
+        {% assign aplus_parts = media.alt | split: '|' %}
+        {% assign aplus_title = aplus_parts[1] %}
+        {% assign aplus_subtitle = aplus_parts[2] %}
+        <div class="aplus-card">
+          <div class="aplus-card-img-wrap">
+            <img
+              class="aplus-card-img"
+              src="{{ media | image_url: width: 1400 }}"
+              alt="{{ aplus_title | default: product.title }}"
+              loading="lazy">
+          </div>
+          {% if aplus_title != blank or aplus_subtitle != blank %}
+            <div class="aplus-card-text">
+              {% if aplus_title != blank %}
+                <h3 class="aplus-card-title">{{ aplus_title }}</h3>
+              {% endif %}
+              {% if aplus_subtitle != blank %}
+                <p class="aplus-card-subtitle">{{ aplus_subtitle }}</p>
+              {% endif %}
+            </div>
+          {% endif %}
+        </div>
+      {% endif %}
+    {% endfor %}
+  </section>
+{% endif %}
+
+{% comment %}
+  CSS needed (add to assets/theme.css):
+  ----------------------------------------
+  .aplus-cards-section {
+    width: 100%;
+    max-width: 100%;
+    margin: 48px 0 0;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+  .aplus-card {
+    width: 100%;
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 2px 16px rgba(0,0,0,0.08);
+    background: #000;
+  }
+  .aplus-card-img-wrap { width: 100%; line-height: 0; }
+  .aplus-card-img {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-height: 520px;
+    object-fit: cover;
+  }
+  .aplus-card-text {
+    padding: 20px 24px;
+    background: #fff;
+    border-top: 1px solid #f1f5f9;
+  }
+  .aplus-card-title {
+    font-size: clamp(1.1rem, 2vw, 1.5rem);
+    font-weight: 700;
+    color: #1e293b;
+    margin: 0 0 6px;
+  }
+  .aplus-card-subtitle {
+    font-size: 0.95rem;
+    color: #475569;
+    margin: 0;
+  }
+{% endcomment %}

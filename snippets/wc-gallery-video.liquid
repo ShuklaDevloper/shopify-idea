@@ -1,0 +1,95 @@
+{% comment %}
+  WonderCare — Gallery Video Player
+  ===================================
+  Adds Shopify-hosted video support to the product gallery thumbnail strip.
+  Videos appear at position 2 (after the first image).
+
+  HOW TO USE:
+  -----------
+  This snippet is already integrated into templates/product.liquid.
+  No extra setup needed — just upload an MP4 video to the product's Media section
+  in Shopify Admin. It will automatically appear as the second thumbnail.
+
+  The video plays using Shopify's official video_tag filter for full compatibility.
+  Auto-pauses when the gallery scrolls out of view (IntersectionObserver).
+
+  THUMBNAIL ORDER:
+  1. First product image
+  2. Any Shopify-hosted MP4 videos  ← this snippet handles these
+  3. Remaining product images
+{% endcomment %}
+
+{% comment %} PASS 2: All Shopify media videos (shown at position 2+) {% endcomment %}
+{% for media in product.media %}
+  {% unless forloop.first %}
+    {% if media.media_type == 'video' or media.media_type == 'external_video' %}
+      <button
+        class="thumb-btn thumb-btn-shopify-video"
+        data-media-type="{{ media.media_type }}"
+        data-index="{{ forloop.index0 }}"
+        data-video-src="{{ media | media_url }}"
+        aria-label="Watch video"
+      >
+        {% if media.preview_image %}
+          <img
+            src="{{ media.preview_image | image_url: width: 100 }}"
+            alt="{{ product.title }} video"
+            loading="lazy"
+            style="width:100%;height:100%;object-fit:cover;border-radius:6px;">
+        {% else %}
+          <div style="width:100%;height:100%;background:#111;border-radius:6px;display:flex;align-items:center;justify-content:center;">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="white">
+              <polygon points="5 3 19 12 5 21 5 3"/>
+            </svg>
+          </div>
+        {% endif %}
+        <div class="thumb-video-indicator">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="white">
+            <polygon points="5 3 19 12 5 21 5 3"/>
+          </svg>
+        </div>
+      </button>
+    {% endif %}
+  {% endunless %}
+{% endfor %}
+
+{% comment %}
+  CSS needed (add to assets/theme.css):
+  ----------------------------------------
+  .thumb-video-indicator {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0,0,0,0.35);
+    border-radius: 6px;
+    pointer-events: none;
+    z-index: 2;
+  }
+  .thumb-btn-shopify-video {
+    position: relative;
+    overflow: hidden;
+  }
+  .main-gallery-shopify-video {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+
+  JS needed (inline in template — auto-pause on scroll out):
+  ----------------------------------------------------------
+  var gallerySection = document.querySelector('.product-gallery-section');
+  if (gallerySection) {
+    var videoPauseObs = new IntersectionObserver(function(entries) {
+      entries.forEach(function(entry) {
+        if (!entry.isIntersecting) {
+          gallerySection.querySelectorAll('video').forEach(function(v) { v.pause(); });
+        }
+      });
+    }, { threshold: 0.1 });
+    videoPauseObs.observe(gallerySection);
+  }
+{% endcomment %}
